@@ -184,11 +184,14 @@
       runway: read("--radar-runway", "#9ef7c2"),
       protectedArea: read("--radar-protected", "rgba(56, 224, 128, 0.25)"),
       fix: read("--radar-fix", "#5fd4ff"),
+      ilsStyle: read("--radar-ils-style", "notched"),
       ilsStroke: read("--radar-ils-stroke", "#5fd4ff"),
       ilsFill: read("--radar-ils-fill", "rgba(95, 212, 255, 0.12)"),
       airport: read("--radar-airport", "#ffd166"),
       aircraft: read("--radar-aircraft", "#52ff9b"),
       selected: read("--radar-selected", "#ffffff"),
+      emergDim: read("--radar-emerg-dim", "#7a1c1c"),
+      emergBright: read("--radar-emerg-bright", "#ff2e2e"),
       routeArr: read("--radar-route-arr", "#8b1e1e"),
       routeDep: read("--radar-route-dep", "#1b6e32"),
     };
@@ -381,7 +384,6 @@
     colors
   ) {
     const featherLenPx = (10 * NM_TO_METERS) / this.metersPerPixel;
-    const halfSpreadPx = Math.max(4, featherLenPx * 0.045);
     const endX = startX + direction * featherLenPx;
 
     ctx.save();
@@ -389,22 +391,41 @@
     ctx.fillStyle = colors.ilsFill;
     ctx.lineWidth = 1;
 
-    // Tapered localizer cone
-    ctx.beginPath();
-    ctx.moveTo(startX, 0);
-    ctx.lineTo(endX, -halfSpreadPx);
-    ctx.lineTo(endX, halfSpreadPx);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (colors.ilsStyle === "feather") {
+      const halfSpreadPx = Math.max(4, featherLenPx * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(startX, 0);
+      ctx.lineTo(endX, -halfSpreadPx);
+      ctx.lineTo(endX, halfSpreadPx);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Extended localizer centerline
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(startX, 0);
-    ctx.lineTo(endX, 0);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(startX, 0);
+      ctx.lineTo(endX, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      // Default "notched" style: centerline with regular 1 nm perpendicular notches
+      ctx.beginPath();
+      ctx.moveTo(startX, 0);
+      ctx.lineTo(endX, 0);
+      ctx.stroke();
+
+      const stepPx = NM_TO_METERS / this.metersPerPixel;
+      const notchHalfPx = 4;
+      ctx.beginPath();
+      for (let nm = 1; nm <= 10; nm++) {
+        const nx = startX + direction * nm * stepPx;
+        const half = nm % 5 === 0 ? notchHalfPx * 1.6 : notchHalfPx;
+        ctx.moveTo(nx, -half);
+        ctx.lineTo(nx, half);
+      }
+      ctx.stroke();
+    }
+
     ctx.restore();
   };
 
@@ -528,8 +549,16 @@
     const ctx = this.ctx;
     const pos = this.worldToScreen(entity.x, entity.y);
     const isSelected = entity.id === this.selectedEntityId;
-    const color = isSelected ? colors.selected : colors.aircraft;
-    const baseAlpha = isSelected ? 1 : 0.45;
+    const isEmergency =
+      entity.traits?.squawk === "7700" || entity.traits?.emergency === true;
+    const color = isEmergency
+      ? isSelected
+        ? colors.emergBright
+        : colors.emergDim
+      : isSelected
+      ? colors.selected
+      : colors.aircraft;
+    const baseAlpha = isEmergency ? 1 : isSelected ? 1 : 0.45;
 
     ctx.save();
     ctx.strokeStyle = color;

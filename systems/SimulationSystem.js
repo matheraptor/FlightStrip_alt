@@ -27,6 +27,27 @@
     this.handling = new FlightStrip.AircraftHandlingSystem();
     this.pilot = new FlightStrip.PilotBehaviorSystem();
     this.atc = new FlightStrip.ATCLogicSystem();
+    this.operators = new FlightStrip.OperatorSystem();
+    this.events = new FlightStrip.EventSystem();
+
+    // Ensure AAL123 has filed its flight plan before the 12s clearance request if still parked
+    this.events.on("need_ifr_clearance", (payload) => {
+      const ac = payload?.entityId ? this.findAircraft(payload.entityId) : null;
+      const apt = this.entities.find(
+        (e) => e.type === ENTITY_TYPE.AIRPORT.MARKER
+      );
+      if (ac) {
+        if (ac.traits?.turnaround && !ac.traits.turnaround.flightPlanFiled) {
+          ac.traits.turnaround.flightPlanFiled = true;
+          ac.traits.flightPlan = ac.traits.flightPlan || {
+            destinationIcao: ac.traits.icao || "TEST",
+            plannedCruiseFl: ac.traits.filedFl ?? 350,
+            sid: ac.traits.sidStar || null,
+          };
+        }
+        this.operators.triggerClearanceRequest(ac, apt, this.events);
+      }
+    });
   }
 
   SimulationSystem.prototype.spawnTestAircraft = function (overrides) {
@@ -42,12 +63,19 @@
     ).padStart(2, "0")}`;
 
     const isDep = String(opts.opType || "ARR").toUpperCase() === "DEP";
-    const defaultWeight = model
-      ? isDep
-        ? Math.round(model.weightsKg.mtow * 0.9)
-        : model.weightsKg.mlw
-      : 65000;
     const defaultFuel = model ? Math.round(model.fuelCapacityKg * 0.6) : 10000;
+    const defaultPax = model ? Math.round(model.maxPax * 0.8) : 120;
+    const defaultCrew = model && model.maxPax <= 10 ? 1 : 5;
+    const pax = opts.pax ?? defaultPax;
+    const crew = opts.crew ?? defaultCrew;
+    const fuelKg = opts.fuelKg ?? defaultFuel;
+    const computedWeight = model
+      ? Math.min(
+          model.weightsKg.mtow,
+          model.weightsKg.empty + pax * 85 + crew * 85 + fuelKg
+        )
+      : 65000;
+    const defaultWeight = opts.weightKg ?? Math.round(computedWeight);
 
     const initialZ = opts.z ?? 4000;
     const rawIas = opts.iasKts ?? opts.speedKts ?? 210;
@@ -78,16 +106,33 @@
           acType,
           wakeCategory: model?.wakeCategory || "M",
           opType: opts.opType || "ARR",
+          operatorType: opts.operatorType || "airline",
+          operatorId: opts.operatorId || String(opts.callsign || "AAL123").slice(0, 3),
+          flightRules: opts.flightRules || "IFR",
+          squawk:
+            opts.squawk ||
+            ((opts.flightRules || "IFR") === "VFR"
+              ? "1200"
+              : FlightStrip.SIM.assignIfrSquawk(this.entities)),
+          emergency: Boolean(opts.emergency) || opts.squawk === "7700",
           phase: opts.phase || PHASE.FLYING,
           controller: opts.controller || (isDep ? "tower" : "approach"),
           plannedTime: opts.plannedTime || defaultTime,
+          plannedBlockOutMs:
+            opts.plannedBlockOutMs ?? Date.now() + 12 * 60000,
           icao: opts.icao || "KJFK",
           sidStar: opts.sidStar !== undefined ? opts.sidStar : "MERIT2",
           filedFl: opts.filedFl ?? 360,
           plannedGate: opts.plannedGate || "B14",
+          standId: opts.standId || opts.plannedGate || "B14",
+          flightPlan: opts.flightPlan || null,
+          pendingReadback: opts.pendingReadback || null,
           routing: opts.routing || null,
-          weightKg: opts.weightKg ?? defaultWeight,
-          fuelKg: opts.fuelKg ?? defaultFuel,
+          pax,
+          crew,
+          souls: pax + crew,
+          weightKg: defaultWeight,
+          fuelKg,
           iasKts: initialIas,
           targetIasKts: initialIas,
           tasKts: initialTas,
@@ -158,10 +203,23 @@
       (e) => e.type === ENTITY_TYPE.AIRPORT.MARKER
     );
     const airportElevFt = airport?.z ?? 0;
+    const acCount = this.getAircraft().length;
+
+    this.events.step(dtSeconds);
 
     for (const entity of this.entities) {
       if (entity.type < ENTITY_TYPE.AIRCRAFT.GENERIC || entity.type >= 800) {
         continue;
+      }
+      if (entity.traits?.phase === PHASE.PARKED) {
+        this.operators.stepParkedTurnaround(
+          entity,
+          airport,
+          this.weather,
+          dtSeconds,
+          acCount,
+          this.events
+        );
       }
       this.physics.stepAircraft(entity, dtSeconds, this.weather);
       this.handling.stepPhaseTransitions(entity, airportElevFt);
@@ -171,10 +229,15 @@
   };
 
   SimulationSystem.prototype.getScopeFeed = function () {
-    return this.entities.map((e) => {
+    const feed = [];
+    for (const e of this.entities) {
       if (e.type >= ENTITY_TYPE.AIRCRAFT.GENERIC && e.type < 800) {
+        const phase = e.traits?.phase;
+        if (phase !== PHASE.FLYING && phase !== PHASE.LANDING) {
+          continue;
+        }
         const gs = e.traits?.gsKts ?? e.traits?.speedKts ?? 0;
-        return {
+        feed.push({
           id: e.id,
           type: e.type,
           x: e.x,
@@ -185,16 +248,20 @@
             callsign: e.traits?.callsign,
             acType: e.traits?.acType,
             opType: e.traits?.opType,
-            phase: e.traits?.phase,
+            phase,
+            squawk: e.traits?.squawk,
+            emergency: e.traits?.emergency || e.traits?.squawk === "7700",
             targetAlt: e.traits?.targetAlt,
             routing: e.traits?.routing,
             gsKts: gs,
             speedKts: gs,
           },
-        };
+        });
+      } else {
+        feed.push(e);
       }
-      return e;
-    });
+    }
+    return feed;
   };
 
   SimulationSystem.prototype.exportSnapshot = function () {

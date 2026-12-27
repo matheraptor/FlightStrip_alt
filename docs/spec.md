@@ -17,7 +17,9 @@
   7. `systems/PhysicsSystem.js` (`FlightStrip.PhysicsSystem`)
   8. `systems/PilotBehaviorSystem.js` (`FlightStrip.PilotBehaviorSystem`)
   9. `systems/ATCLogicSystem.js` (`FlightStrip.ATCLogicSystem`)
-  10. `systems/SimulationSystem.js` (`FlightStrip.SimulationSystem` orchestrator)
+  10. `systems/EventSystem.js` (`FlightStrip.EventSystem`)
+  11. `systems/OperatorSystem.js` (`FlightStrip.OperatorSystem`, `FlightStrip.OPERATOR_TYPE`)
+  12. `systems/SimulationSystem.js` (`FlightStrip.SimulationSystem` orchestrator)
   11. `systems/CommandSystem.js` (`FlightStrip.CommandSystem`)
   12. `app.js` (bootstrap, UI bindings, animation loop)
 - **Core Pattern**: Modular, data-driven separation between logic (`.js` systems/classes) and configuration (`.json` sector data).
@@ -111,6 +113,7 @@
 
 ### `CommandSystem` (`systems/CommandSystem.js`)
 - Self-documenting command registry (`FlightStrip.COMMAND_DEFS` / `getCommandDefinitions()`) where each command defines `name`, `aliases`, `syntax`, `category`, `argType`, `description`, `execute(ctx)`, and `verbalize(ctx, result)` (used both for the toggleable `"Command help"` window and future logical AI).
+  - Includes full IFR clearance & readback flow: `CLEARED IFR <ICAO_dest> VIA <SID> <initialFl> SQUAWK <code>` (pilot reads back) and `READBACK CORRECT` (confirms clearance).
 - ATC verbalization maps callsigns and commands into phraseology, using `transitionAltitude` to format altitudes below it in feet (e.g., `"American one-two-three, climb and maintain four thousand"`) and at/above it in flight levels (e.g., `"flight level three five zero"`).
   - `LT <deg>` / `LEFT <deg>`: Explicit left turn offset.
   - `RT <deg>` / `RIGHT <deg>`: Explicit right turn offset.

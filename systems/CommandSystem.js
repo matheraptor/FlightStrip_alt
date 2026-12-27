@@ -212,14 +212,11 @@
         if (!ctx.argStr) {
           return { ok: false, error: "Missing procedure name for STAR" };
         }
-        const waypoints = ["FINAL", "TEST"]
-          .map((n) => ctx.sim.findNavaidOrAirport(n))
-          .filter(Boolean)
-          .map((e) => ({
-            id: e.traits?.label || e.traits?.code || e.id,
-            x: e.x,
-            y: e.y,
-          }));
+        const waypoints = FlightStrip.SIM.resolveProcedureWaypoints(
+          ctx.sim.entities,
+          "STAR",
+          ctx.argStr
+        );
         ctx.target.traits.sidStar = ctx.argStr;
         ctx.target.traits.routing = {
           kind: "STAR",
@@ -245,14 +242,11 @@
         if (!ctx.argStr) {
           return { ok: false, error: "Missing procedure name for SID" };
         }
-        const waypoints = ["MERIT"]
-          .map((n) => ctx.sim.findNavaidOrAirport(n))
-          .filter(Boolean)
-          .map((e) => ({
-            id: e.traits?.label || e.traits?.code || e.id,
-            x: e.x,
-            y: e.y,
-          }));
+        const waypoints = FlightStrip.SIM.resolveProcedureWaypoints(
+          ctx.sim.entities,
+          "SID",
+          ctx.argStr
+        );
         ctx.target.traits.sidStar = ctx.argStr;
         ctx.target.traits.routing = {
           kind: "SID",
@@ -345,6 +339,285 @@
         return "cancel routing, fly present heading";
       },
     },
+    {
+      name: "SOULS",
+      aliases: ["FUEL", "FOB", "SOB"],
+      syntax: "SOULS",
+      category: "status",
+      argType: "none",
+      hasArg: false,
+      description: "Request fuel on board (kg) and souls on board from the flight.",
+      execute(ctx) {
+        const fuelKg = Math.round(ctx.target.traits?.fuelKg || 0);
+        const souls = Math.round(
+          ctx.target.traits?.souls ??
+            (ctx.target.traits?.pax || 0) + (ctx.target.traits?.crew || 0)
+        );
+        return { ok: true, data: { fuelKg, souls } };
+      },
+      verbalize(_ctx, result) {
+        return `fuel on board ${result.data.fuelKg} kilograms, ${result.data.souls} souls on board`;
+      },
+    },
+    {
+      name: "APP",
+      aliases: ["APPROACH"],
+      syntax: "APP <name>",
+      category: "routing",
+      argType: "procedure",
+      hasArg: true,
+      description: "Clear aircraft for an instrument approach (e.g. APP ILS27).",
+      execute(ctx) {
+        if (!ctx.argStr) {
+          return { ok: false, error: "Missing approach name" };
+        }
+        const waypoints = FlightStrip.SIM.resolveProcedureWaypoints(
+          ctx.sim.entities,
+          "APPROACH",
+          ctx.argStr
+        );
+        ctx.target.traits.routing = {
+          kind: "APPROACH",
+          name: ctx.argStr,
+          waypoints,
+          hold: null,
+        };
+        return { ok: true, data: { name: ctx.argStr } };
+      },
+      verbalize(_ctx, result) {
+        return `cleared ${result.data.name} approach`;
+      },
+    },
+    {
+      name: "SQ",
+      aliases: ["SQUAWK"],
+      syntax: "SQ <code>",
+      category: "transponder",
+      argType: "squawk",
+      hasArg: true,
+      description: "Assign 4-digit octal transponder squawk code (7700 = emergency).",
+      execute(ctx) {
+        if (!FlightStrip.SIM.isValidSquawk(ctx.argStr)) {
+          return { ok: false, error: `Invalid squawk code: ${ctx.argStr}` };
+        }
+        ctx.target.traits.squawk = ctx.argStr;
+        ctx.target.traits.emergency = ctx.argStr === "7700";
+        return { ok: true, data: { code: ctx.argStr } };
+      },
+      verbalize(_ctx, result) {
+        return `squawk ${speakDigits(result.data.code)}`;
+      },
+    },
+    {
+      name: "CLEARED",
+      aliases: [],
+      syntax: "CLEARED IFR <ICAO_dest> VIA <SID> <initialFl> SQUAWK <code>",
+      category: "clearance",
+      argType: "phrase",
+      hasArg: false,
+      consumesTokens(ctx) {
+        // Expects: IFR <dest> VIA <sid> <fl> SQUAWK <code_>
+        return 7;
+      },
+      description:
+        "Issue full IFR clearance; aircraft reads back destination, SID, initial altitude, and squawk.",
+      execute(ctx) {
+        const rest = ctx.tokens.slice(ctx.idx + 1);
+        if (
+          rest.length < 7 ||
+          rest[0] !== "IFR" ||
+          rest[2] !== "VIA" ||
+          rest[5] !== "SQUAWK"
+        ) {
+          return {
+            ok: false,
+            error:
+              "Syntax: CLEARED IFR <ICAO_dest> VIA <SID> <initialFl> SQUAWK <code>",
+          };
+        }
+        const destIcao = rest[1];
+        const sidName = rest[3];
+        const fl = Number(rest[4]);
+        const squawk = rest[6];
+
+        if (!Number.isFinite(fl) || fl <= 0) {
+          return { ok: false, error: `Invalid initial altitude FL: ${rest[4]}` };
+        }
+        if (
+          !FlightStrip.SIM.isValidSquawk(squawk) ||
+          FlightStrip.SIM.isReservedSquawk(squawk)
+        ) {
+          return { ok: false, error: `Invalid or reserved squawk: ${squawk}` };
+        }
+
+        ctx.target.traits.flightRules = "IFR";
+        ctx.target.traits.icao = destIcao;
+        ctx.target.traits.sidStar = sidName;
+        ctx.target.traits.targetAlt = fl * 100;
+        ctx.target.traits.squawk = squawk;
+        ctx.target.traits.routing = {
+          kind: "SID",
+          name: sidName,
+          waypoints: FlightStrip.SIM.resolveProcedureWaypoints(
+            ctx.sim.entities,
+            "SID",
+            sidName
+          ),
+          hold: null,
+        };
+        ctx.target.traits.pendingReadback = {
+          destIcao,
+          sidName,
+          altFt: fl * 100,
+          squawk,
+        };
+        ctx.target.traits.ifrCleared = false;
+
+        return {
+          ok: true,
+          data: { destIcao, sidName, altFt: fl * 100, squawk },
+        };
+      },
+      verbalize(ctx, result) {
+        const spokenAlt = verbalizeAltitude(
+          result.data.altFt,
+          ctx.transitionAltitude
+        );
+        return `readback: cleared to ${result.data.destIcao} via ${result.data.sidName} departure, climb and maintain ${spokenAlt}, squawk ${speakDigits(result.data.squawk)}`;
+      },
+    },
+    {
+      name: "READBACK",
+      aliases: [],
+      syntax: "READBACK CORRECT",
+      category: "clearance",
+      argType: "phrase",
+      hasArg: false,
+      consumesTokens() {
+        return 1;
+      },
+      description: "Confirm aircraft IFR clearance readback is correct.",
+      execute(ctx) {
+        const next = ctx.tokens[ctx.idx + 1];
+        if (next !== "CORRECT") {
+          return { ok: false, error: "Syntax: READBACK CORRECT" };
+        }
+        if (!ctx.target.traits.pendingReadback) {
+          return { ok: false, error: "No pending readback to confirm" };
+        }
+        ctx.target.traits.pendingReadback = null;
+        ctx.target.traits.ifrCleared = true;
+        return { ok: true, data: {} };
+      },
+      verbalize() {
+        return "readback correct, call ready for pushback";
+      },
+    },
+    {
+      name: "IFR",
+      aliases: ["CLR_IFR"],
+      syntax: "IFR <fl>",
+      category: "clearance",
+      argType: "fl",
+      hasArg: true,
+      description: "Issue IFR clearance with initial climb FL, SID, and non-reserved squawk.",
+      execute(ctx) {
+        const fl = Number(ctx.argStr);
+        if (!Number.isFinite(fl) || fl <= 0) {
+          return { ok: false, error: `Invalid initial climb FL: ${ctx.argStr}` };
+        }
+        const squawk = FlightStrip.SIM.assignIfrSquawk(ctx.sim.entities);
+        const sidName = ctx.target.traits.sidStar || "MERIT1";
+        ctx.target.traits.flightRules = "IFR";
+        ctx.target.traits.ifrCleared = true;
+        ctx.target.traits.targetAlt = fl * 100;
+        ctx.target.traits.squawk = squawk;
+        ctx.target.traits.sidStar = sidName;
+        ctx.target.traits.routing = {
+          kind: "SID",
+          name: sidName,
+          waypoints: FlightStrip.SIM.resolveProcedureWaypoints(
+            ctx.sim.entities,
+            "SID",
+            sidName
+          ),
+          hold: null,
+        };
+        return { ok: true, data: { altFt: fl * 100, sidName, squawk } };
+      },
+      verbalize(ctx, result) {
+        const spokenAlt = verbalizeAltitude(result.data.altFt, ctx.transitionAltitude);
+        return `cleared ${result.data.sidName} departure, climb and maintain ${spokenAlt}, squawk ${speakDigits(result.data.squawk)}`;
+      },
+    },
+    {
+      name: "PUSH",
+      aliases: ["PUSHBACK"],
+      syntax: "PUSH",
+      category: "ground",
+      argType: "none",
+      hasArg: false,
+      description: "Approve pushback from stand (transitions parked -> towed).",
+      execute(ctx) {
+        ctx.sim.handling.setPhase(ctx.target, FlightStrip.AIRCRAFT_PHASE.TOWED);
+        return { ok: true, data: {} };
+      },
+      verbalize() {
+        return "pushback approved";
+      },
+    },
+    {
+      name: "TAXI",
+      aliases: [],
+      syntax: "TAXI",
+      category: "ground",
+      argType: "none",
+      hasArg: false,
+      description: "Clear aircraft to taxi to active runway.",
+      execute(ctx) {
+        ctx.sim.handling.setPhase(ctx.target, FlightStrip.AIRCRAFT_PHASE.TAXI);
+        return { ok: true, data: {} };
+      },
+      verbalize() {
+        return "taxi to holding point runway two seven";
+      },
+    },
+    {
+      name: "TO",
+      aliases: ["TAKEOFF"],
+      syntax: "TO",
+      category: "ground",
+      argType: "none",
+      hasArg: false,
+      description: "Clear aircraft for takeoff on active runway.",
+      execute(ctx) {
+        ctx.target.x = 1280;
+        ctx.target.y = 0;
+        ctx.target.hdg = 270;
+        ctx.target.traits.targetHdg = 270;
+        ctx.sim.handling.setPhase(ctx.target, FlightStrip.AIRCRAFT_PHASE.TAKE_OFF);
+        return { ok: true, data: {} };
+      },
+      verbalize() {
+        return "runway two seven, cleared for takeoff";
+      },
+    },
+    {
+      name: "FAIL",
+      aliases: [],
+      syntax: "FAIL <kind>",
+      category: "emergency",
+      argType: "kind",
+      hasArg: true,
+      description: "Trigger an aircraft failure (e.g. FAIL ENGINE, FAIL COMMS).",
+      execute(ctx) {
+        const msg = ctx.sim.pilot.triggerFailure(ctx.target, ctx.argStr);
+        return { ok: true, data: { msg } };
+      },
+      verbalize(_ctx, result) {
+        return result.data.msg;
+      },
+    },
   ];
 
   const COMMAND_LOOKUP = new Map();
@@ -425,6 +698,8 @@
       const ctx = {
         cmd,
         argStr,
+        tokens,
+        idx,
         target,
         sim: this.sim,
         transitionAltitude,
@@ -434,7 +709,9 @@
         return { ok: false, message: result.error };
       }
       phrases.push(def.verbalize(ctx, result));
-      idx += def.hasArg ? 2 : 1;
+      const extra =
+        typeof def.consumesTokens === "function" ? def.consumesTokens(ctx) : 0;
+      idx += (def.hasArg ? 2 : 1) + extra;
     }
 
     return {

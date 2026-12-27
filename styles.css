@@ -13,11 +13,14 @@
   --radar-runway: #9ef7c2;
   --radar-protected: rgba(82, 255, 155, 0.25);
   --radar-fix: #5fd4ff;
+  --radar-ils-style: notched;
   --radar-ils-stroke: #5fd4ff;
   --radar-ils-fill: rgba(95, 212, 255, 0.12);
   --radar-airport: #ffd166;
   --radar-aircraft: #52ff9b;
   --radar-selected: #ffffff;
+  --radar-emerg-dim: #7a1c1c;
+  --radar-emerg-bright: #ff2e2e;
   --radar-route-arr: #8b1e1e;
   --radar-route-dep: #1b6e32;
 }
@@ -37,6 +40,9 @@
   --radar-runway: #ffd58a;
   --radar-protected: rgba(255, 179, 71, 0.25);
   --radar-fix: #7ee8fa;
+  --radar-ils-style: feather;
+  --radar-ils-stroke: #7ee8fa;
+  --radar-ils-fill: rgba(126, 232, 250, 0.12);
   --radar-airport: #ff7b54;
   --radar-aircraft: #ffb347;
   --radar-selected: #ffffff;
@@ -57,6 +63,9 @@
   --radar-runway: #a8e1ff;
   --radar-protected: rgba(84, 199, 255, 0.24);
   --radar-fix: #7affb2;
+  --radar-ils-style: feather;
+  --radar-ils-stroke: #7affb2;
+  --radar-ils-fill: rgba(122, 255, 178, 0.12);
   --radar-airport: #ffd166;
   --radar-aircraft: #54c7ff;
   --radar-selected: #ffffff;
@@ -391,9 +400,18 @@ select:hover {
   font-weight: bold;
 }
 
+.pos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
 .pos-btn {
-  padding: 3px 6px;
+  width: 100%;
+  padding: 4px 6px;
   font-size: 11px;
+  white-space: nowrap;
+  text-align: left;
   border: 1px solid var(--border-color);
 }
 

@@ -87,10 +87,41 @@
     }
 
     // Airborne or Take-Off / Landing
+    if (
+      phase === PHASE.FLYING &&
+      t.routing &&
+      Array.isArray(t.routing.waypoints) &&
+      t.routing.waypoints.length > 0 &&
+      !t.turnDir
+    ) {
+      const wp = t.routing.waypoints[0];
+      const dx = wp.x - entity.x;
+      const dy = wp.y - entity.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 500) {
+        t.routing.waypoints.shift();
+        if (t.routing.waypoints.length === 0) {
+          if (t.routing.kind === "APPROACH") {
+            t.phase = PHASE.LANDING;
+          }
+          if (!t.routing.hold) {
+            t.routing = null;
+          }
+        }
+      } else {
+        const bearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+        t.targetHdg = FlightStrip.UTILS.normalizeHdg(bearing);
+      }
+    }
+
     this.stepTurn(entity, dtSeconds);
 
     const model = FlightStrip.SIM.getAircraftModel(t.acType);
     const vs = FlightStrip.SIM.computeVSpeeds(t.acType, t.weightKg);
+
+    if (phase === PHASE.TAKE_OFF && (!t.targetIasKts || t.targetIasKts < 180)) {
+      t.targetIasKts = model?.speeds?.climbIasKts || 250;
+    }
 
     // Altitude update (feet)
     const targetAlt = Number.isFinite(t.targetAlt) ? t.targetAlt : entity.z;

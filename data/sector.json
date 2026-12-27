@@ -12,6 +12,7 @@
       "y": 0,
       "z": 120,
       "metar": "TEST 272250Z 27010KT 10SM FEW040 18/08 A2992",
+      "facilities": ["terminal", "fbo", "ga"],
       "positions": {
         "delivery": "off",
         "ground": "off",
@@ -63,7 +64,18 @@
           "x": 12000,
           "y": 0
         }
-      ]
+      ],
+      "procedures": {
+        "sids": {
+          "MERIT1": ["MERIT"]
+        },
+        "stars": {
+          "MERIT2": ["MERIT", "FINAL"]
+        },
+        "approaches": {
+          "ILS27": ["FINAL", "TEST"]
+        }
+      }
     }
   ]
 }

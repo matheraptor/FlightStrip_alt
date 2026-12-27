@@ -59,28 +59,27 @@
     const testAc = sim.spawnTestAircraft({
       id: "AAL123",
       callsign: "AAL123",
-      x: 16000,
-      y: 4000,
-      z: 4000,
-      hdg: 250,
-    });
-
-    // Second test aircraft: departing from the end of RWY 27 (-1280m, 0m), flying runway heading 270
-    sim.spawnTestAircraft({
-      id: "DAL456",
-      callsign: "DAL456",
-      acType: "A320",
+      acType: "B738",
       opType: "DEP",
-      icao: "KLAX",
-      sidStar: "",
+      phase: root.FlightStrip.AIRCRAFT_PHASE.PARKED,
+      operatorType: root.FlightStrip.OPERATOR_TYPE.AIRLINE,
+      icao: "TEST",
+      sidStar: "MERIT1",
       filedFl: 350,
-      x: -1280,
-      y: 0,
+      plannedBlockOutMs: Date.now() + 12 * 60000,
+      x: 200,
+      y: 150,
       z: 120,
       hdg: 270,
-      speedKts: 160,
-      targetAlt: 5000,
     });
+
+    sim.events.on("ifr_clearance_requested", ({ message }) => {
+      commandStatus.textContent = message;
+      appendLog(message);
+    });
+
+    // Guarantee AAL123 calls in for IFR clearance within the first 2 minutes if not yet requested
+    sim.events.schedule("need_ifr_clearance", { entityId: "AAL123" }, 12);
 
     const radar = new FlightStrip.RadarRenderSystem(canvas, {
       sectorRangeNm: sectorJson.range,
@@ -169,7 +168,7 @@
         <div class="airport-meta-row"><span>Elevation ASL</span><strong>${airportEntity.z} ft</strong></div>
         <div>
           <div class="panel-heading">Control Positions (OFF / STAFF / SHARED)</div>
-          <div class="rwy-btn-row">${positionsHtml}</div>
+          <div class="pos-grid">${positionsHtml}</div>
         </div>
         <div>
           <div class="panel-heading">Latest METAR</div>
@@ -237,6 +236,7 @@
 
     function renderStrips() {
       const acList = sim.getAircraft();
+      const PHASE = root.FlightStrip.AIRCRAFT_PHASE;
       const html = acList
         .map((ac) => {
           const t = ac.traits || {};
@@ -245,18 +245,33 @@
           const acType = t.acType || "----";
           const icao = t.icao || "----";
           const isDep = String(t.opType || "ARR").toUpperCase() === "DEP";
-          const filedOrGate = isDep
-            ? String(t.filedFl ?? "").padStart(3, "0")
-            : t.plannedGate || "---";
-          const altFl = Math.round(ac.z / 100)
-            .toString()
-            .padStart(3, "0");
-          const spdTens = Math.round(
-            ((t.gsKts ?? t.speedKts) || 0) / 10
-          )
-            .toString()
-            .padStart(2, "0");
-          const sidStar = t.sidStar ? ` ${t.sidStar}` : "";
+
+          const rawFiledProc = t.flightPlan?.sid ?? t.sidStar;
+          const filedProc =
+            !rawFiledProc ||
+            String(rawFiledProc).toUpperCase() === "VECTORS" ||
+            String(rawFiledProc).toUpperCase() === "VCR"
+              ? "VCR"
+              : rawFiledProc;
+          const filedFl = String(
+            t.flightPlan?.plannedCruiseFl ?? t.filedFl ?? ""
+          ).padStart(3, "0");
+
+          const isAirborne =
+            t.phase === PHASE.FLYING ||
+            t.phase === PHASE.TAKE_OFF ||
+            t.phase === PHASE.LANDING;
+
+          let line3 = "&nbsp;";
+          if (isAirborne) {
+            const assignedAlt = Number.isFinite(t.targetAlt)
+              ? Math.round(t.targetAlt / 100)
+                  .toString()
+                  .padStart(3, "0")
+              : "";
+            const assignedRouting = t.routing?.name ? ` ${t.routing.name}` : "";
+            line3 = `${assignedAlt}${assignedRouting}`.trim() || "&nbsp;";
+          }
 
           const opLabel = isDep ? "DEP" : "ARR";
           const bandClass = isDep ? "dep" : "arr";
@@ -267,8 +282,8 @@
             <div class="strip-band ${bandClass}">${opLabel}</div>
             <div class="strip-body">
               <div><strong>${time} ${callsign} ${acType}</strong></div>
-              <div>${icao} ${filedOrGate}</div>
-              <div>${altFl} ${spdTens}${sidStar}</div>
+              <div>${icao} ${filedProc} ${filedFl}</div>
+              <div>${line3}</div>
             </div>
           </div>`;
         })

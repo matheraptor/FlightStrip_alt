@@ -84,8 +84,12 @@
             iata: airport.iata || "",
             name: airport.name || airport.id,
             metar: airport.metar || "METAR UNAVAILABLE",
+            facilities: Array.isArray(airport.facilities)
+              ? airport.facilities.slice()
+              : ["terminal", "ga"],
             positions: Object.keys(positionConfig),
             positionConfig,
+            procedures: structuredClone(airport.procedures || {}),
             mode,
             range,
             transitionAltitude,
@@ -240,6 +244,73 @@
       }
     }
     return null;
+  };
+
+  const RESERVED_SQUAWKS = new Set(["1200", "7500", "7600", "7700"]);
+
+  FlightStrip.SIM.isReservedSquawk = function (code) {
+    return RESERVED_SQUAWKS.has(String(code || "").trim());
+  };
+
+  FlightStrip.SIM.isValidSquawk = function (code) {
+    return /^[0-7]{4}$/.test(String(code || "").trim());
+  };
+
+  FlightStrip.SIM.assignIfrSquawk = function (entities) {
+    const used = new Set(
+      (Array.isArray(entities) ? entities : [])
+        .map((e) => e.traits?.squawk)
+        .filter(Boolean)
+    );
+    for (let attempt = 0; attempt < 200; attempt++) {
+      let code = "";
+      for (let i = 0; i < 4; i++) {
+        code += String(Math.floor(Math.random() * 8));
+      }
+      if (!RESERVED_SQUAWKS.has(code) && !used.has(code)) {
+        return code;
+      }
+    }
+    return "2001";
+  };
+
+  FlightStrip.SIM.resolveProcedureWaypoints = function (
+    entities,
+    kind,
+    procName
+  ) {
+    const list = Array.isArray(entities) ? entities : [];
+    const airport = list.find((e) => e.type === ENTITY_TYPE.AIRPORT.MARKER);
+    const procs = airport?.traits?.procedures || {};
+    const key = String(procName || "").toUpperCase();
+    const bucket =
+      kind === "SID"
+        ? procs.sids
+        : kind === "STAR"
+        ? procs.stars
+        : procs.approaches;
+
+    const names =
+      (bucket && bucket[key]) ||
+      (kind === "SID" ? ["MERIT"] : kind === "STAR" ? ["FINAL", "TEST"] : ["FINAL", "TEST"]);
+
+    return names
+      .map((n) =>
+        list.find(
+          (e) =>
+            (e.type === ENTITY_TYPE.NAVAID.FIX ||
+              e.type === ENTITY_TYPE.AIRPORT.MARKER) &&
+            (String(e.id).toUpperCase() === n.toUpperCase() ||
+              String(e.traits?.label || "").toUpperCase() === n.toUpperCase() ||
+              String(e.traits?.code || "").toUpperCase() === n.toUpperCase())
+        )
+      )
+      .filter(Boolean)
+      .map((e) => ({
+        id: e.traits?.label || e.traits?.code || e.id,
+        x: e.x,
+        y: e.y,
+      }));
   };
 
   FlightStrip.SIM.aircraftCatalog = { categories: {}, models: {} };

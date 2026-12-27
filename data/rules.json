@@ -57,5 +57,15 @@
     "allowOppositeEnds": false,
     "allowRoleRefinementOnSingleRunway": false,
     "applyConfigChangesToExistingStrips": false
+  },
+  "dispatchRules": {
+    "ifrClearanceWindow": {
+      "optimalWindowMinutesBeforeBlockOut": [10, 20],
+      "clearancePeakRatePerSec": 0.03,
+      "delayCrossfadeStartMin": 0,
+      "cancelCrossfadeStartMin": -10,
+      "maxDelayRatePerSec": 0.02,
+      "maxCancelRatePerSec": 0.015
+    }
   }
 }

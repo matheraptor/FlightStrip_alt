@@ -16,6 +16,8 @@ require(path.join(rootDir, "systems", "AircraftHandlingSystem.js"));
 require(path.join(rootDir, "systems", "PhysicsSystem.js"));
 require(path.join(rootDir, "systems", "PilotBehaviorSystem.js"));
 require(path.join(rootDir, "systems", "ATCLogicSystem.js"));
+require(path.join(rootDir, "systems", "EventSystem.js"));
+require(path.join(rootDir, "systems", "OperatorSystem.js"));
 require(path.join(rootDir, "systems", "SimulationSystem.js"));
 require(path.join(rootDir, "systems", "CommandSystem.js"));
 
@@ -304,5 +306,167 @@ const highAc = phaseSim.spawnTestAircraft({ id: "HIGH", z: 32000, iasKts: 250 })
 phaseSim.step(1);
 assert.ok(highAc.traits.fuelFlowKgPerHr < lowAc.traits.fuelFlowKgPerHr);
 assert.ok(highAc.traits.projectedTrack && Number.isFinite(highAc.traits.projectedTrack.x));
+
+// 13. OperatorSystem, live fuel/souls query, and weather-driven dispatch tests
+const opCmd = new FlightStrip.CommandSystem(phaseSim);
+const fboAc = phaseSim.spawnTestAircraft({
+  id: "N100FB",
+  callsign: "N100FB",
+  acType: "B738",
+  phase: PHASE.PARKED,
+  operatorType: FlightStrip.OPERATOR_TYPE.FBO,
+  pax: 8,
+  crew: 2,
+  fuelKg: 4000,
+});
+const soulsRes = opCmd.execute("N100FB SOULS");
+assert.strictEqual(soulsRes.ok, true);
+assert.ok(soulsRes.message.includes("4000 kilograms") && soulsRes.message.includes("10 souls on board"));
+
+// Step parked turnaround to completion at TEST (which has terminal, fbo, ga)
+for (let i = 0; i < 15; i++) phaseSim.step(1);
+assert.strictEqual(fboAc.traits.turnaround.dispatchStatus, "ready");
+assert.strictEqual(fboAc.traits.turnaround.fuelServiced, true);
+assert.strictEqual(fboAc.traits.turnaround.flightPlanFiled, true);
+
+// Airport without FBO rejects FBO operator, accepts airline
+const noFboApt = new Entity({
+  id: "NOFBO",
+  type: ENTITY_TYPE.AIRPORT.MARKER,
+  traits: { facilities: ["terminal", "ga"] },
+});
+assert.strictEqual(phaseSim.operators.canOperateAtAirport(FlightStrip.OPERATOR_TYPE.FBO, noFboApt), false);
+assert.strictEqual(phaseSim.operators.canOperateAtAirport(FlightStrip.OPERATOR_TYPE.AIRLINE, noFboApt), true);
+
+// IMC weather cancels flight school VFR dispatch & low fuel raises workload
+const imcWeather = new FlightStrip.WeatherSystem({ visibilitySm: 1, ceilingFt: 400 });
+const gaSchool = phaseSim.spawnTestAircraft({
+  id: "SCH1",
+  acType: "C172",
+  phase: PHASE.PARKED,
+  operatorType: FlightStrip.OPERATOR_TYPE.FLIGHT_SCHOOL,
+});
+assert.strictEqual(phaseSim.operators.evaluateDispatch(gaSchool, airport, imcWeather, 1).status, "cancelled");
+
+lowAc.traits.fuelKg = 100;
+assert.strictEqual(phaseSim.pilot.isLowFuel(lowAc), true);
+assert.strictEqual(phaseSim.pilot.getWorkload(lowAc), "high");
+
+// 14. Squawk codes, IFR clearance, emergency 7700, and organic AAL123 lifecycle
+const vfrGa = phaseSim.spawnTestAircraft({
+  id: "N172GA",
+  acType: "C172",
+  flightRules: "VFR",
+});
+assert.strictEqual(vfrGa.traits.squawk, "1200");
+
+const ifrSq = FlightStrip.SIM.assignIfrSquawk(phaseSim.entities);
+assert.strictEqual(FlightStrip.SIM.isValidSquawk(ifrSq), true);
+assert.strictEqual(FlightStrip.SIM.isReservedSquawk(ifrSq), false);
+
+const lifecycleSim = new FlightStrip.SimulationSystem(hydrated);
+const aal = lifecycleSim.spawnTestAircraft({
+  id: "AAL123",
+  callsign: "AAL123",
+  acType: "B738",
+  opType: "DEP",
+  phase: PHASE.PARKED,
+  x: 200,
+  y: 150,
+  z: 120,
+  hdg: 270,
+});
+const lcCmd = new FlightStrip.CommandSystem(lifecycleSim);
+assert.strictEqual(lcCmd.execute("AAL123 IFR 060").ok, true);
+assert.strictEqual(FlightStrip.SIM.isReservedSquawk(aal.traits.squawk), false);
+assert.strictEqual(aal.traits.targetAlt, 6000);
+assert.strictEqual(lcCmd.execute("AAL123 PUSH").ok, true);
+assert.strictEqual(aal.traits.phase, PHASE.TOWED);
+assert.strictEqual(lcCmd.execute("AAL123 TAXI").ok, true);
+assert.strictEqual(aal.traits.phase, PHASE.TAXI);
+assert.strictEqual(lcCmd.execute("AAL123 TO").ok, true);
+assert.strictEqual(aal.traits.phase, PHASE.TAKE_OFF);
+
+// Step until liftoff transitions to FLYING
+for (let i = 0; i < 60; i++) lifecycleSim.step(1);
+assert.strictEqual(aal.traits.phase, PHASE.FLYING);
+
+// Trigger failure -> PAN PAN PAN, squawk 7700, emergency mode, return to ARR
+const failRes = lcCmd.execute("AAL123 FAIL ENGINE");
+assert.strictEqual(failRes.ok, true);
+assert.ok(failRes.message.includes("PAN PAN PAN"));
+assert.strictEqual(aal.traits.squawk, "7700");
+assert.strictEqual(aal.traits.emergency, true);
+assert.strictEqual(aal.traits.opType, "ARR");
+
+// Clear for approach ILS27
+const appRes = lcCmd.execute("AAL123 APP ILS27");
+assert.strictEqual(appRes.ok, true);
+assert.strictEqual(aal.traits.routing.kind, "APPROACH");
+assert.strictEqual(aal.traits.routing.waypoints.length, 2);
+
+// 15. Scope feed phase filtering, IFR clearance window, reverse cancel wind-down, & EventSystem
+assert.strictEqual(
+  lifecycleSim.getScopeFeed().some((e) => e.id === "AAL123"),
+  true,
+  "FLYING AAL123 should appear in scope feed"
+);
+
+const parkedOnlySim = new FlightStrip.SimulationSystem(hydrated);
+const parkedAal = parkedOnlySim.spawnTestAircraft({
+  id: "AAL123",
+  callsign: "AAL123",
+  phase: PHASE.PARKED,
+});
+assert.strictEqual(
+  parkedOnlySim.getScopeFeed().some((e) => e.id === "AAL123"),
+  false,
+  "PARKED AAL123 must not appear as a radar blip"
+);
+assert.strictEqual(parkedOnlySim.getAircraft().length, 1, "Flight strip still exists while parked");
+
+let clearanceEventMsg = null;
+parkedOnlySim.events.on("ifr_clearance_requested", ({ message }) => {
+  clearanceEventMsg = message;
+});
+parkedOnlySim.step(1);
+parkedOnlySim.events.emit("need_ifr_clearance", { entityId: "AAL123" });
+assert.ok(
+  clearanceEventMsg &&
+    clearanceEventMsg.includes("parked at B14") &&
+    clearanceEventMsg.includes("requesting IFR clearance to KJFK") &&
+    clearanceEventMsg.includes("flight level 360") &&
+    clearanceEventMsg.includes("via MERIT2")
+);
+
+// Full IFR clearance readback + READBACK CORRECT confirmation
+const parkedCmd = new FlightStrip.CommandSystem(parkedOnlySim);
+const fullClrRes = parkedCmd.execute(
+  "AAL123 CLEARED IFR KJFK VIA MERIT1 060 SQUAWK 2341"
+);
+assert.strictEqual(fullClrRes.ok, true);
+assert.ok(fullClrRes.message.includes("readback: cleared to KJFK via MERIT1"));
+assert.strictEqual(parkedAal.traits.ifrCleared, false);
+assert.ok(parkedAal.traits.pendingReadback);
+
+const rbRes = parkedCmd.execute("AAL123 READBACK CORRECT");
+assert.strictEqual(rbRes.ok, true);
+assert.strictEqual(parkedAal.traits.ifrCleared, true);
+assert.strictEqual(parkedAal.traits.pendingReadback, null);
+
+const ratesOptimal = parkedOnlySim.operators.computeIfrDispatchRates(15);
+const ratesEarly = parkedOnlySim.operators.computeIfrDispatchRates(35);
+const ratesLate = parkedOnlySim.operators.computeIfrDispatchRates(-15);
+assert.ok(ratesOptimal.clearanceRate > ratesEarly.clearanceRate);
+assert.strictEqual(ratesOptimal.delayRate, 0);
+assert.ok(ratesLate.delayRate > 0 && ratesLate.cancelRate > 0);
+
+// Reverse wind-down to 0% cancelled
+parkedAal.traits.turnaround.progressSec = 2;
+parkedAal.traits.turnaround.dispatchStatus = "cancelling";
+for (let i = 0; i < 3; i++) parkedOnlySim.step(1);
+assert.strictEqual(parkedAal.traits.turnaround.dispatchStatus, "cancelled");
+assert.strictEqual(parkedAal.traits.turnaround.progressSec, 0);
+assert.strictEqual(parkedAal.traits.turnaround.fuelServiced, false);
 
 console.log("All Flight Strip Playtest #1 tests passed!");
