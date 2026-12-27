@@ -1,0 +1,18 @@
+{
+  "name": "flightstrip_alt",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.html",
+  "window": {
+    "title": "Flight Strip — Playtest #1",
+    "width": 1280,
+    "height": 800
+  },
+  "scripts": {
+    "test": "node tests/run.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}

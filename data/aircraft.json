@@ -1,0 +1,208 @@
+{
+  "categories": {
+    "jet": {
+      "entityType": 704,
+      "description": "Turbofan / jet-powered fixed-wing aircraft"
+    },
+    "prop": {
+      "entityType": 701,
+      "description": "Piston propeller fixed-wing aircraft"
+    },
+    "turboprop": {
+      "entityType": 703,
+      "description": "Turbopropeller fixed-wing aircraft"
+    },
+    "rotary": {
+      "entityType": 702,
+      "description": "Rotary-wing / helicopter aircraft"
+    }
+  },
+  "models": {
+    "B738": {
+      "name": "Boeing 737-800",
+      "category": "jet",
+      "engines": 2,
+      "minEnginesForTaxi": 1,
+      "fuelFlowKgPerHr": 2500,
+      "wakeCategory": "M",
+      "maxPax": 189,
+      "maxRangeNm": 2935,
+      "weightsKg": {
+        "empty": 41413,
+        "mzfw": 62732,
+        "mlw": 66361,
+        "mtow": 79016
+      },
+      "fuelCapacityKg": 20894,
+      "speeds": {
+        "v1Kts": 142,
+        "vrKts": 146,
+        "v2Kts": 152,
+        "minIasKts": 135,
+        "approachIasKts": 142,
+        "climbIasKts": 280,
+        "maxIasKts": 340,
+        "maxCruiseKts": 453
+      },
+      "runwayRequiredM": {
+        "takeoff": 2400,
+        "landing": 1630
+      }
+    },
+    "A320": {
+      "name": "Airbus A320-200",
+      "category": "jet",
+      "engines": 2,
+      "minEnginesForTaxi": 1,
+      "fuelFlowKgPerHr": 2500,
+      "wakeCategory": "M",
+      "maxPax": 180,
+      "maxRangeNm": 3300,
+      "weightsKg": {
+        "empty": 42600,
+        "mzfw": 62500,
+        "mlw": 66000,
+        "mtow": 78000
+      },
+      "fuelCapacityKg": 19156,
+      "speeds": {
+        "v1Kts": 140,
+        "vrKts": 144,
+        "v2Kts": 150,
+        "minIasKts": 130,
+        "approachIasKts": 138,
+        "climbIasKts": 280,
+        "maxIasKts": 350,
+        "maxCruiseKts": 447
+      },
+      "runwayRequiredM": {
+        "takeoff": 2100,
+        "landing": 1500
+      }
+    },
+    "B744": {
+      "name": "Boeing 747-400",
+      "category": "jet",
+      "engines": 4,
+      "minEnginesForTaxi": 2,
+      "fuelFlowKgPerHr": 10500,
+      "wakeCategory": "H",
+      "maxPax": 416,
+      "maxRangeNm": 7260,
+      "weightsKg": {
+        "empty": 178756,
+        "mzfw": 246074,
+        "mlw": 285763,
+        "mtow": 396893
+      },
+      "fuelCapacityKg": 173400,
+      "speeds": {
+        "v1Kts": 158,
+        "vrKts": 168,
+        "v2Kts": 176,
+        "minIasKts": 145,
+        "approachIasKts": 154,
+        "climbIasKts": 310,
+        "maxIasKts": 365,
+        "maxCruiseKts": 495
+      },
+      "runwayRequiredM": {
+        "takeoff": 3018,
+        "landing": 2130
+      }
+    },
+    "DH8D": {
+      "name": "De Havilland Dash 8-Q400",
+      "category": "turboprop",
+      "engines": 2,
+      "minEnginesForTaxi": 1,
+      "fuelFlowKgPerHr": 680,
+      "wakeCategory": "M",
+      "maxPax": 78,
+      "maxRangeNm": 1100,
+      "weightsKg": {
+        "empty": 17819,
+        "mzfw": 26308,
+        "mlw": 28123,
+        "mtow": 29574
+      },
+      "fuelCapacityKg": 5318,
+      "speeds": {
+        "v1Kts": 114,
+        "vrKts": 118,
+        "v2Kts": 124,
+        "minIasKts": 110,
+        "approachIasKts": 120,
+        "climbIasKts": 210,
+        "maxIasKts": 265,
+        "maxCruiseKts": 360
+      },
+      "runwayRequiredM": {
+        "takeoff": 1425,
+        "landing": 1289
+      }
+    },
+    "C172": {
+      "name": "Cessna 172S Skyhawk",
+      "category": "prop",
+      "engines": 1,
+      "minEnginesForTaxi": 1,
+      "fuelFlowKgPerHr": 32,
+      "wakeCategory": "L",
+      "maxPax": 3,
+      "maxRangeNm": 640,
+      "weightsKg": {
+        "empty": 767,
+        "mzfw": 1157,
+        "mlw": 1157,
+        "mtow": 1157
+      },
+      "fuelCapacityKg": 152,
+      "speeds": {
+        "v1Kts": 55,
+        "vrKts": 55,
+        "v2Kts": 62,
+        "minIasKts": 48,
+        "approachIasKts": 65,
+        "climbIasKts": 74,
+        "maxIasKts": 163,
+        "maxCruiseKts": 124
+      },
+      "runwayRequiredM": {
+        "takeoff": 497,
+        "landing": 407
+      }
+    },
+    "EC35": {
+      "name": "Airbus H135",
+      "category": "rotary",
+      "engines": 2,
+      "minEnginesForTaxi": 1,
+      "fuelFlowKgPerHr": 190,
+      "wakeCategory": "L",
+      "maxPax": 7,
+      "maxRangeNm": 342,
+      "weightsKg": {
+        "empty": 1455,
+        "mzfw": 2980,
+        "mlw": 2980,
+        "mtow": 2980
+      },
+      "fuelCapacityKg": 560,
+      "speeds": {
+        "v1Kts": 0,
+        "vrKts": 0,
+        "v2Kts": 45,
+        "minIasKts": 0,
+        "approachIasKts": 60,
+        "climbIasKts": 75,
+        "maxIasKts": 140,
+        "maxCruiseKts": 137
+      },
+      "runwayRequiredM": {
+        "takeoff": 0,
+        "landing": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flight Strip — Playtest #1</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-title">FLIGHT STRIP // PLAYTEST #1</div>
+      <div class="topbar-controls">
+        <button id="command-help-btn" type="button">Command help</button>
+        <button id="pause-btn" type="button">Pause</button>
+        <button id="snapshot-btn" type="button">Save Snapshot</button>
+        <button id="restore-btn" type="button">Restore Snapshot</button>
+      </div>
+    </header>
+
+    <aside class="left-panel">
+      <div class="panel-section">
+        <div class="panel-heading">Scope Options</div>
+        <label class="opt-row">
+          <input id="toggle-rwy-labels" type="checkbox" />
+          RWY Labels
+        </label>
+        <label class="opt-row">
+          <input id="toggle-airport-ids" type="checkbox" checked />
+          Airport IDs
+        </label>
+        <label class="opt-row">
+          <input id="toggle-track" type="checkbox" checked />
+          Track
+        </label>
+        <label class="opt-row">
+          <input id="toggle-history" type="checkbox" checked />
+          History
+        </label>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-heading">Navaids</div>
+        <div id="navaid-toggles"></div>
+      </div>
+    </aside>
+
+    <main class="radar-wrap">
+      <canvas id="radar-canvas"></canvas>
+    </main>
+
+    <aside class="sidebar">
+      <div class="panel-section">
+        <div class="panel-heading">Flight Strips</div>
+        <div id="strip-list"></div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-heading">Command Log</div>
+        <ul id="command-log" class="log-list"></ul>
+      </div>
+    </aside>
+
+    <div id="command-help-window" class="help-window hidden" role="dialog" aria-label="Command help">
+      <div class="help-window-header">
+        <span>COMMAND HELP</span>
+        <button id="command-help-close" type="button">Close</button>
+      </div>
+      <div id="command-help-list" class="help-window-body"></div>
+    </div>
+
+    <div id="airport-info-window" class="airport-window hidden" role="dialog" aria-label="Airport info">
+      <div class="help-window-header">
+        <span id="airport-window-title">AIRPORT</span>
+        <button id="airport-window-close" type="button">Close</button>
+      </div>
+      <div id="airport-window-body" class="help-window-body"></div>
+    </div>
+
+    <form id="command-form" class="command-bar">
+      <span class="command-prompt">ATC&gt;</span>
+      <input
+        id="command-input"
+        type="text"
+        placeholder="e.g. AAL123 LT 20 ALT 030"
+        autocomplete="off"
+      />
+      <button type="submit">Send</button>
+      <span id="command-status" class="command-status">Ready</span>
+    </form>
+  </div>
+
+  <!-- Explicit script tags in dependency order -->
+  <script src="main.js"></script>
+  <script src="entities/Entity.js"></script>
+  <script src="sim.js"></script>
+  <script src="systems/RadarRenderSystem.js"></script>
+  <script src="systems/WeatherSystem.js"></script>
+  <script src="systems/AircraftHandlingSystem.js"></script>
+  <script src="systems/PhysicsSystem.js"></script>
+  <script src="systems/PilotBehaviorSystem.js"></script>
+  <script src="systems/ATCLogicSystem.js"></script>
+  <script src="systems/SimulationSystem.js"></script>
+  <script src="systems/CommandSystem.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

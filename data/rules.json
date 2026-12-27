@@ -1,0 +1,61 @@
+{
+  "controlHierarchy": {
+    "positions": [
+      {
+        "id": "center",
+        "label": "Center",
+        "level": 0,
+        "fallbackForUncontrolled": true,
+        "handles": ["enroute", "uncontrolled_airport"]
+      },
+      {
+        "id": "tower",
+        "label": "Tower",
+        "level": 1,
+        "handles": ["visual_pattern", "takeoff", "landing"]
+      },
+      {
+        "id": "ground",
+        "label": "Ground",
+        "level": 2,
+        "independent": true,
+        "includesDeliveryIfUnstaffed": true,
+        "handles": ["taxi", "pushback"]
+      },
+      {
+        "id": "delivery",
+        "label": "Delivery",
+        "level": 2,
+        "independent": true,
+        "handles": ["ifr_clearance"]
+      },
+      {
+        "id": "approach",
+        "label": "Approach",
+        "level": 2,
+        "independent": true,
+        "handles": ["star", "sid_unless_departure_staffed"]
+      },
+      {
+        "id": "departure",
+        "label": "Departure",
+        "level": 3,
+        "splitsDeparturesFromApproach": true,
+        "handles": ["sid", "initial_climb"]
+      }
+    ]
+  },
+  "handoffRules": {
+    "towerLiftoffHandoff": {
+      "baseDelaySec": 12,
+      "busyTrafficDelayRangeSec": [5, 20],
+      "poorWeatherPullForwardFactor": 0.5,
+      "requireFirstTurnCompleteForRouting": true
+    }
+  },
+  "runwayRules": {
+    "allowOppositeEnds": false,
+    "allowRoleRefinementOnSingleRunway": false,
+    "applyConfigChangesToExistingStrips": false
+  }
+}

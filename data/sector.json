@@ -1,0 +1,69 @@
+{
+  "mode": "approach",
+  "range": 15,
+  "transitionAltitude": 18000,
+  "airports": [
+    {
+      "id": "TEST",
+      "icao": "TEST",
+      "iata": "TST",
+      "name": "Test International",
+      "x": 0,
+      "y": 0,
+      "z": 120,
+      "metar": "TEST 272250Z 27010KT 10SM FEW040 18/08 A2992",
+      "positions": {
+        "delivery": "off",
+        "ground": "off",
+        "tower": "staff",
+        "approach": "shared",
+        "departure": "off",
+        "center": "staff"
+      },
+      "rwys": [
+        {
+          "id": "27",
+          "oppositeId": "09",
+          "x": 0,
+          "y": 0,
+          "z": 120,
+          "hdg": 270,
+          "length": 2560,
+          "width": 45,
+          "protectedArea": 60,
+          "displacedThreshold": 0,
+          "chevrons": 0,
+          "holdArea": 75,
+          "markings": {
+            "centerline": true,
+            "threshold": true,
+            "aimingPoint": true,
+            "touchdownZone": true
+          },
+          "lighting": {
+            "edge": "HIRL",
+            "approach": "MALSR",
+            "papi": true
+          },
+          "approach": {
+            "ils": true,
+            "locHdg": 270,
+            "glideslope": 3.0
+          }
+        }
+      ],
+      "fixes": [
+        {
+          "id": "MERIT",
+          "x": -18000,
+          "y": 8000
+        },
+        {
+          "id": "FINAL",
+          "x": 12000,
+          "y": 0
+        }
+      ]
+    }
+  ]
+}
