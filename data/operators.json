@@ -1,0 +1,86 @@
+{
+  "operators": [
+    {
+      "id": "AAL",
+      "name": "American Airlines",
+      "operatorType": "airline",
+      "scheduled": true,
+      "flightRules": "IFR",
+      "callsignMode": "flight_number",
+      "icaoPrefix": "AAL",
+      "flightNumberRange": [100, 999],
+      "paintScheme": {
+        "body": "#d9dee3",
+        "tail": "#b81d24"
+      },
+      "aircraftTypes": ["B738", "A320"],
+      "destinations": ["KJFK", "KLAX", "EGLL"],
+      "schedule": [
+        {
+          "flightNumber": "123",
+          "acType": "B738",
+          "destinationIcao": "EGLL",
+          "sid": "MERIT1",
+          "filedFl": 350,
+          "standId": "B14",
+          "offsetMinutesFromStart": 12
+        }
+      ]
+    },
+    {
+      "id": "DAL",
+      "name": "Delta Air Lines",
+      "operatorType": "airline",
+      "scheduled": true,
+      "flightRules": "IFR",
+      "callsignMode": "flight_number",
+      "icaoPrefix": "DAL",
+      "flightNumberRange": [100, 999],
+      "paintScheme": {
+        "body": "#ffffff",
+        "tail": "#003366"
+      },
+      "aircraftTypes": ["A320", "B738"],
+      "destinations": ["KLAX", "KJFK"],
+      "schedule": [
+        {
+          "flightNumber": "321",
+          "acType": "A320",
+          "originIcao": "KLAX",
+          "star": "MERIT2",
+          "filedFl": 340,
+          "plannedGate": "A04",
+          "offsetMinutesFromStart": 0
+        }
+      ]
+    },
+    {
+      "id": "FBO_JET",
+      "name": "Jersy Executive Jet",
+      "operatorType": "fbo",
+      "scheduled": false,
+      "flightRules": "IFR",
+      "callsignMode": "tail",
+      "paintScheme": {
+        "body": "#ffffff",
+        "tail": "#1f3a5f"
+      },
+      "aircraftTypes": ["B738"],
+      "destinations": ["KJFK", "EGLL"]
+    },
+    {
+      "id": "GA_SCHOOL",
+      "name": "Jersy Flight Academy",
+      "operatorType": "flight_school",
+      "scheduled": false,
+      "flightRules": "VFR",
+      "callsignMode": "tail",
+      "paintScheme": {
+        "body": "#f5f5f5",
+        "tail": "#2b8a3e"
+      },
+      "aircraftTypes": ["C172"],
+      "destinations": []
+    }
+  ]
+}

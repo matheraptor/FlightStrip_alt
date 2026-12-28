@@ -16,6 +16,9 @@
     const opts = options || {};
     this.entities = Array.isArray(initialEntities) ? initialEntities.slice() : [];
     this.elapsedSeconds = 0;
+    this.simClockMs = Number.isFinite(opts.startTimeMs)
+      ? opts.startTimeMs
+      : Date.now();
 
     this.weather = new FlightStrip.WeatherSystem(
       opts.weather || {
@@ -29,6 +32,7 @@
     this.atc = new FlightStrip.ATCLogicSystem();
     this.operators = new FlightStrip.OperatorSystem();
     this.events = new FlightStrip.EventSystem();
+    this.events.setClockProvider(() => this.simClockMs);
 
     // Ensure AAL123 has filed its flight plan before the 12s clearance request if still parked
     this.events.on("need_ifr_clearance", (payload) => {
@@ -48,7 +52,140 @@
         this.operators.triggerClearanceRequest(ac, apt, this.events);
       }
     });
+
+    this.events.on("ifr_clearance_requested", ({ entity, message }) => {
+      if (entity) {
+        this.recordPilotMessage(
+          entity,
+          message,
+          FlightStrip.MESSAGE_GRAVITY.GREEN,
+          FlightStrip.MESSAGE_URGENCY.LOW
+        );
+      }
+    });
+
+    this.events.on("radio_message", (payload) => {
+      if (!payload || !payload.message) return;
+      if (
+        (payload.sender === "recipient" || payload.sender === "pilot") &&
+        payload.entity
+      ) {
+        this.recordPilotMessage(
+          payload.entity,
+          payload.message,
+          payload.gravity || payload.tone || FlightStrip.MESSAGE_GRAVITY.GREEN,
+          payload.urgency || FlightStrip.MESSAGE_URGENCY.NORMAL
+        );
+      }
+    });
+
+    this.events.on("radio_check", (payload) => {
+      const p = payload || {};
+      const sender = p.sender || "player"; // "player" or "recipient"
+      const tone = p.tone || (sender === "player" ? "player" : "normal");
+      const apt = this.entities.find(
+        (e) => e.type === ENTITY_TYPE.AIRPORT.MARKER
+      );
+      const aptName = apt?.traits?.name || apt?.id || "Jersy";
+      const posName = p.positionName || `${aptName} approach`;
+      const ac = p.entityId ? this.findAircraft(p.entityId) : this.getAircraft()[0];
+      const cs = ac?.traits?.callsign || p.callsign || "AAL123";
+      const spokenCs =
+        typeof FlightStrip.verbalizeCallsign === "function"
+          ? FlightStrip.verbalizeCallsign(cs)
+          : cs;
+
+      const opposite = sender === "player" ? spokenCs : posName;
+      const rawMsg = `${opposite}, radio check.`;
+      const message =
+        sender === "recipient" && ac
+          ? `[${cs}] ${rawMsg}`
+          : rawMsg;
+      if (sender === "recipient" && ac) {
+        this.recordPilotMessage(ac, message, tone);
+      }
+      this.events.emit("radio_message", {
+        message,
+        tone,
+        gravity:
+          tone === "distressed"
+            ? FlightStrip.MESSAGE_GRAVITY.RED
+            : tone === "noisy"
+            ? FlightStrip.MESSAGE_GRAVITY.YELLOW
+            : FlightStrip.MESSAGE_GRAVITY.GREEN,
+        sender,
+        entity: ac,
+      });
+    });
+
+    // Environmental signals sensed by crew -> cascading PIREP radio message event
+    const handleCrewPirep = (signalType, payload) => {
+      const ac = payload?.entityId
+        ? this.findAircraft(payload.entityId)
+        : this.getAircraft()[0];
+      if (!ac) return;
+      const cs = ac.traits?.callsign || String(ac.id);
+      const spokenCs =
+        typeof FlightStrip.verbalizeCallsign === "function"
+          ? FlightStrip.verbalizeCallsign(cs)
+          : cs;
+      const desc =
+        signalType === "birds_spotted"
+          ? "birds spotted near runway"
+          : "moderate turbulence reported";
+      this.events.dispatchEvent({
+        type: "crew_pirep",
+        entityId: ac.id,
+        durationSec: 1.5,
+        onComplete: () => {
+          const msg = `[${cs}] ${spokenCs}, PIREP: ${desc}.`;
+          this.recordPilotMessage(ac, msg, "yellow");
+          this.events.emit("radio_message", {
+            message: msg,
+            gravity: FlightStrip.MESSAGE_GRAVITY.YELLOW,
+            urgency: FlightStrip.MESSAGE_URGENCY.HIGH,
+            sender: "recipient",
+            entity: ac,
+          });
+        },
+      });
+    };
+
+    this.events.onSignal("birds_spotted", (p) => handleCrewPirep("birds_spotted", p));
+    this.events.onSignal("weather_turbulence", (p) =>
+      handleCrewPirep("weather_turbulence", p)
+    );
   }
+
+  SimulationSystem.prototype.recordPilotMessage = function (
+    entityOrId,
+    text,
+    gravityOrTone,
+    urgency
+  ) {
+    const ac =
+      typeof entityOrId === "object"
+        ? entityOrId
+        : this.findAircraft(entityOrId);
+    if (!ac || !text) return;
+    const gravityMap = {
+      normal: FlightStrip.MESSAGE_GRAVITY.GREEN,
+      noisy: FlightStrip.MESSAGE_GRAVITY.YELLOW,
+      distressed: FlightStrip.MESSAGE_GRAVITY.RED,
+    };
+    const gravity = gravityMap[gravityOrTone] || gravityOrTone || FlightStrip.MESSAGE_GRAVITY.GREEN;
+    ac.traits.lastPilotMessage = {
+      text,
+      gravity,
+      tone:
+        gravity === "red"
+          ? "distressed"
+          : gravity === "yellow"
+          ? "noisy"
+          : "normal",
+      urgency: urgency || FlightStrip.MESSAGE_URGENCY.NORMAL,
+    };
+  };
 
   SimulationSystem.prototype.spawnTestAircraft = function (overrides) {
     const opts = overrides || {};
@@ -116,6 +253,11 @@
               : FlightStrip.SIM.assignIfrSquawk(this.entities)),
           emergency: Boolean(opts.emergency) || opts.squawk === "7700",
           phase: opts.phase || PHASE.FLYING,
+          flightSubPhase: opts.flightSubPhase || null,
+          handed:
+            opts.handed !== undefined
+              ? Boolean(opts.handed)
+              : (opts.controller || (isDep ? "tower" : "approach")) === "approach",
           controller: opts.controller || (isDep ? "tower" : "approach"),
           plannedTime: opts.plannedTime || defaultTime,
           plannedBlockOutMs:
@@ -183,6 +325,20 @@
     return 18000;
   };
 
+  SimulationSystem.prototype.getMsa = function () {
+    for (const e of this.entities) {
+      if (
+        (e.type === ENTITY_TYPE.AIRPORT.MARKER ||
+          e.type === ENTITY_TYPE.META) &&
+        Number.isFinite(e.traits?.msa) &&
+        e.traits.msa >= 0
+      ) {
+        return e.traits.msa;
+      }
+    }
+    return 2500;
+  };
+
   SimulationSystem.prototype.findNavaidOrAirport = function (idOrLabel) {
     const key = String(idOrLabel || "").toUpperCase();
     return this.entities.find(
@@ -195,9 +351,38 @@
     );
   };
 
+  SimulationSystem.prototype.getTimezone = function () {
+    for (const e of this.entities) {
+      if (
+        (e.type === ENTITY_TYPE.AIRPORT.MARKER ||
+          e.type === ENTITY_TYPE.META) &&
+        typeof e.traits?.timezone === "string"
+      ) {
+        return e.traits.timezone;
+      }
+    }
+    return "UTC+0";
+  };
+
+  SimulationSystem.prototype.formatClock = function (useLocal) {
+    const tz = this.getTimezone();
+    const offsetHours = useLocal
+      ? FlightStrip.SIM.parseTimezoneOffsetHours(tz)
+      : 0;
+    const d = new Date(this.simClockMs + offsetHours * 3600000);
+    const hh = String(d.getUTCHours()).padStart(2, "0");
+    const mm = String(d.getUTCMinutes()).padStart(2, "0");
+    const ss = String(d.getUTCSeconds()).padStart(2, "0");
+    return {
+      time: `${hh}:${mm}:${ss}`,
+      label: useLocal ? tz : "UTC",
+    };
+  };
+
   SimulationSystem.prototype.step = function (dtSeconds) {
     if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return;
     this.elapsedSeconds += dtSeconds;
+    this.simClockMs += dtSeconds * 1000;
 
     const airport = this.entities.find(
       (e) => e.type === ENTITY_TYPE.AIRPORT.MARKER
@@ -211,7 +396,11 @@
       if (entity.type < ENTITY_TYPE.AIRCRAFT.GENERIC || entity.type >= 800) {
         continue;
       }
-      if (entity.traits?.phase === PHASE.PARKED) {
+      if (
+        entity.traits?.phase === PHASE.PARKED ||
+        entity.traits?.phase === PHASE.READYING ||
+        entity.traits?.phase === PHASE.READY
+      ) {
         this.operators.stepParkedTurnaround(
           entity,
           airport,
@@ -225,7 +414,7 @@
       this.handling.stepPhaseTransitions(entity, airportElevFt);
     }
 
-    this.atc.step(this.entities, airport, this.weather, dtSeconds);
+    this.atc.step(this.entities, airport, this.weather, dtSeconds, this.events);
   };
 
   SimulationSystem.prototype.getScopeFeed = function () {
@@ -233,7 +422,7 @@
     for (const e of this.entities) {
       if (e.type >= ENTITY_TYPE.AIRCRAFT.GENERIC && e.type < 800) {
         const phase = e.traits?.phase;
-        if (phase !== PHASE.FLYING && phase !== PHASE.LANDING) {
+        if (phase !== PHASE.FLYING && phase !== PHASE.INBOUND) {
           continue;
         }
         const gs = e.traits?.gsKts ?? e.traits?.speedKts ?? 0;
@@ -249,6 +438,8 @@
             acType: e.traits?.acType,
             opType: e.traits?.opType,
             phase,
+            flightSubPhase: e.traits?.flightSubPhase,
+            handed: e.traits?.handed !== false,
             squawk: e.traits?.squawk,
             emergency: e.traits?.emergency || e.traits?.squawk === "7700",
             targetAlt: e.traits?.targetAlt,

@@ -56,7 +56,12 @@
     const t = entity.traits;
     const phase = t.phase || PHASE.FLYING;
 
-    if (phase === PHASE.PARKED) {
+    if (
+      phase === PHASE.PARKED ||
+      phase === PHASE.READYING ||
+      phase === PHASE.READY ||
+      phase === PHASE.SHUTDOWN
+    ) {
       t.iasKts = 0;
       t.tasKts = 0;
       t.gsKts = 0;
@@ -66,14 +71,26 @@
       return;
     }
 
-    if (phase === PHASE.TOWED || phase === PHASE.TAXI) {
+    if (
+      phase === PHASE.PUSHBACK ||
+      phase === PHASE.TAXI_OUT ||
+      phase === PHASE.TAXI_IN ||
+      phase === PHASE.BEFORE_TAKEOFF
+    ) {
       this.stepTurn(entity, dtSeconds);
-      const groundTarget = phase === PHASE.TOWED ? 5 : 15;
+      const defaultSpd =
+        phase === PHASE.PUSHBACK
+          ? 5
+          : phase === PHASE.BEFORE_TAKEOFF
+          ? 0
+          : 15;
+      const groundTarget =
+        t.targetGsKts !== undefined ? t.targetGsKts : defaultSpd;
       t.iasKts = 0;
       t.tasKts = 0;
       t.gsKts = groundTarget;
       t.speedKts = groundTarget;
-      t.fuelFlowKgPerHr = phase === PHASE.TAXI ? 300 : 0;
+      t.fuelFlowKgPerHr = phase === PHASE.PUSHBACK ? 0 : 300;
 
       const mps = groundTarget * KNOTS_TO_MPS;
       const rad = (entity.hdg * Math.PI) / 180;

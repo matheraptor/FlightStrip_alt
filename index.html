@@ -7,12 +7,36 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div id="loadscreen" class="loadscreen" role="status" aria-live="polite">
+    <div class="loadscreen-card">
+      <div class="loadscreen-title">FLIGHT STRIP // ATC WORKSTATION</div>
+      <div class="loadscreen-image-wrap">
+        <img
+          id="loadscreen-img"
+          class="loadscreen-img"
+          alt="Flight Strip Radar Emblem"
+          src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><rect width='120' height='120' fill='%23040a07'/><circle cx='60' cy='60' r='50' fill='none' stroke='%23163b27' stroke-width='2'/><circle cx='60' cy='60' r='32' fill='none' stroke='%23163b27' stroke-width='1.5'/><circle cx='60' cy='60' r='14' fill='none' stroke='%2352ff9b' stroke-width='1.5'/><line x1='10' y1='60' x2='110' y2='60' stroke='%23163b27' stroke-width='1'/><line x1='60' y1='10' x2='60' y2='110' stroke='%23163b27' stroke-width='1'/><line x1='60' y1='60' x2='96' y2='24' stroke='%2352ff9b' stroke-width='2'/><rect x='74' y='38' width='6' height='6' fill='%2352ff9b'/></svg>"
+        />
+      </div>
+      <div class="loadscreen-bar-track">
+        <div id="loadscreen-bar-fill" class="loadscreen-bar-fill"></div>
+      </div>
+      <div id="loadscreen-pct" class="loadscreen-pct">0%</div>
+      <ul id="loadscreen-log" class="loadscreen-log"></ul>
+    </div>
+  </div>
+
   <div class="app-shell">
     <header class="topbar">
       <div class="topbar-title">FLIGHT STRIP // PLAYTEST #1</div>
       <div class="topbar-controls">
+        <button id="sim-clock-btn" class="clock-btn" type="button" title="Click to toggle UTC / Local">--:--:-- UTC</button>
+        <button id="sector-info-btn" type="button">Sector Info</button>
         <button id="command-help-btn" type="button">Command help</button>
         <button id="pause-btn" type="button">Pause</button>
+        <button id="speed-1x-btn" class="speed-btn active" type="button" data-speed="1">1x</button>
+        <button id="speed-2x-btn" class="speed-btn" type="button" data-speed="2">2x</button>
+        <button id="speed-4x-btn" class="speed-btn" type="button" data-speed="4">4x</button>
         <button id="snapshot-btn" type="button">Save Snapshot</button>
         <button id="restore-btn" type="button">Restore Snapshot</button>
       </div>
@@ -43,6 +67,18 @@
         <div class="panel-heading">Navaids</div>
         <div id="navaid-toggles"></div>
       </div>
+
+      <div class="panel-section">
+        <div class="panel-heading">Procedures</div>
+        <label class="opt-row">
+          <input id="toggle-sids" type="checkbox" checked />
+          SID
+        </label>
+        <label class="opt-row">
+          <input id="toggle-stars" type="checkbox" checked />
+          STAR
+        </label>
+      </div>
     </aside>
 
     <main class="radar-wrap">
@@ -55,7 +91,15 @@
         <div id="strip-list"></div>
       </div>
 
-      <div class="panel-section">
+      <div id="contextual-cmd-menu" class="panel-section ctx-menu-section hidden">
+        <div class="panel-heading">Contextual Commands</div>
+        <div id="ctx-flight-header" class="ctx-flight-header"></div>
+        <div id="ctx-request-text" class="ctx-request-text hidden"></div>
+        <div id="ctx-clearance-preview" class="ctx-clearance-preview hidden"></div>
+        <div id="ctx-options-list" class="ctx-options-list"></div>
+      </div>
+
+      <div class="panel-section log-section">
         <div class="panel-heading">Command Log</div>
         <ul id="command-log" class="log-list"></ul>
       </div>
@@ -77,6 +121,14 @@
       <div id="airport-window-body" class="help-window-body"></div>
     </div>
 
+    <div id="sector-info-window" class="help-window hidden" role="dialog" aria-label="Sector info">
+      <div class="help-window-header">
+        <span>SECTOR INFO</span>
+        <button id="sector-info-close" type="button">Close</button>
+      </div>
+      <div id="sector-info-body" class="help-window-body"></div>
+    </div>
+
     <form id="command-form" class="command-bar">
       <span class="command-prompt">ATC&gt;</span>
       <input
@@ -88,6 +140,17 @@
       <button type="submit">Send</button>
       <span id="command-status" class="command-status">Ready</span>
     </form>
+
+    <div id="number-picker-window" class="number-picker-window hidden" role="dialog" aria-label="Numeric Parameter Selection">
+      <div class="help-window-header">
+        <span id="number-picker-title">SELECT VALUE</span>
+        <button id="number-picker-close" type="button">Close</button>
+      </div>
+      <div id="number-picker-digits" class="fl-digits-row"></div>
+      <div class="fl-picker-actions">
+        <button id="number-picker-apply" type="button">Apply</button>
+      </div>
+    </div>
   </div>
 
   <!-- Explicit script tags in dependency order -->
@@ -101,6 +164,8 @@
   <script src="systems/PilotBehaviorSystem.js"></script>
   <script src="systems/ATCLogicSystem.js"></script>
   <script src="systems/EventSystem.js"></script>
+  <script src="systems/EventCatalog.js"></script>
+  <script src="systems/DialogueSystem.js"></script>
   <script src="systems/OperatorSystem.js"></script>
   <script src="systems/SimulationSystem.js"></script>
   <script src="systems/CommandSystem.js"></script>

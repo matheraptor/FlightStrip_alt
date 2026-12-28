@@ -18,8 +18,10 @@
   8. `systems/PilotBehaviorSystem.js` (`FlightStrip.PilotBehaviorSystem`)
   9. `systems/ATCLogicSystem.js` (`FlightStrip.ATCLogicSystem`)
   10. `systems/EventSystem.js` (`FlightStrip.EventSystem`)
-  11. `systems/OperatorSystem.js` (`FlightStrip.OperatorSystem`, `FlightStrip.OPERATOR_TYPE`)
-  12. `systems/SimulationSystem.js` (`FlightStrip.SimulationSystem` orchestrator)
+  11. `systems/EventCatalog.js` (`FlightStrip.EVENT_CATEGORY`, `REPLY_SCHEMA`, `REPLY_KIND`, `INSTRUCTION_CONFIG`, `EventCatalog`)
+  12. `systems/DialogueSystem.js` (`FlightStrip.DialogueSystem` — modular phrase composition, NATO/aviation verbalization, speech idiosyncrasies)
+  12. `systems/OperatorSystem.js` (`FlightStrip.OperatorSystem`, `FlightStrip.OPERATOR_TYPE`)
+  13. `systems/SimulationSystem.js` (`FlightStrip.SimulationSystem` orchestrator)
   11. `systems/CommandSystem.js` (`FlightStrip.CommandSystem`)
   12. `app.js` (bootstrap, UI bindings, animation loop)
 - **Core Pattern**: Modular, data-driven separation between logic (`.js` systems/classes) and configuration (`.json` sector data).

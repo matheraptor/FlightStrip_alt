@@ -14,6 +14,8 @@
     DEFAULT_SHOW_HISTORY: true,
     DEFAULT_SHOW_RWY_LABELS: false,
     DEFAULT_SHOW_AIRPORT_IDS: true,
+    DEFAULT_SHOW_SIDS: true,
+    DEFAULT_SHOW_STARS: true,
     MIN_METERS_PER_PIXEL: 5,
     DEFAULT_SECTOR_RANGE_NM: 15,
     DEFAULT_RING_STEP_NM: 5,
@@ -60,6 +62,16 @@
       opts.showAirportIds !== undefined
         ? Boolean(opts.showAirportIds)
         : RADAR_CONFIG.DEFAULT_SHOW_AIRPORT_IDS;
+    this.showSids =
+      opts.showSids !== undefined
+        ? Boolean(opts.showSids)
+        : RADAR_CONFIG.DEFAULT_SHOW_SIDS;
+    this.showStars =
+      opts.showStars !== undefined
+        ? Boolean(opts.showStars)
+        : RADAR_CONFIG.DEFAULT_SHOW_STARS;
+
+    this.vectoringState = null; // { entityId, mouseX, mouseY }
 
     this.navaidVisibility = {};
     for (const typeCode of Object.values(ENTITY_TYPE.NAVAID)) {
@@ -188,8 +200,10 @@
       ilsStroke: read("--radar-ils-stroke", "#5fd4ff"),
       ilsFill: read("--radar-ils-fill", "rgba(95, 212, 255, 0.12)"),
       airport: read("--radar-airport", "#ffd166"),
-      aircraft: read("--radar-aircraft", "#52ff9b"),
+      aircraft: read("--radar-aircraft", "#8a948e"),
       selected: read("--radar-selected", "#ffffff"),
+      unhandedDim: read("--radar-unhanded-dim", "#1d6639"),
+      unhandedBright: read("--radar-unhanded-bright", "#39ff88"),
       emergDim: read("--radar-emerg-dim", "#7a1c1c"),
       emergBright: read("--radar-emerg-bright", "#ff2e2e"),
       routeArr: read("--radar-route-arr", "#8b1e1e"),
@@ -284,6 +298,12 @@
     }
 
     for (const entity of list) {
+      if (entity.type === ENTITY_TYPE.AIRPORT.MARKER) {
+        this.drawAirportProcedures(entity, list, colors);
+      }
+    }
+
+    for (const entity of list) {
       if (entity.type === ENTITY_TYPE.AIRPORT.RUNWAY) {
         const apt = airportMap.get(entity.traits?.airportId);
         this.drawRunway(entity, colors, apt);
@@ -310,6 +330,48 @@
     for (const blip of this._blipSnapshots.values()) {
       this.drawAircraft(blip, colors);
     }
+
+    if (this.vectoringState) {
+      this.drawMouseVectorLine(colors);
+    }
+  };
+
+  RadarRenderSystem.prototype.computeMouseVectorHdg = function (
+    blipX,
+    blipY,
+    mouseSx,
+    mouseSy
+  ) {
+    const pos = this.worldToScreen(blipX, blipY);
+    const dx = mouseSx - pos.x;
+    const dy = pos.y - mouseSy; // +Y is North
+    const raw = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+    return (Math.round(raw / 5) * 5) % 360;
+  };
+
+  RadarRenderSystem.prototype.drawMouseVectorLine = function (colors) {
+    const vs = this.vectoringState;
+    if (!vs) return;
+    const blip = this._blipSnapshots.get(vs.entityId);
+    if (!blip) return;
+    const pos = this.worldToScreen(blip.x, blip.y);
+    const hdg = this.computeMouseVectorHdg(blip.x, blip.y, vs.mouseX, vs.mouseY);
+    const hdgStr = String(hdg).padStart(3, "0");
+
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = "#54c7ff";
+    ctx.fillStyle = "#54c7ff";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    ctx.lineTo(vs.mouseX, vs.mouseY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "bold 11px monospace";
+    ctx.fillText(`HDG ${hdgStr}°`, vs.mouseX + 10, vs.mouseY - 6);
+    ctx.restore();
   };
 
   RadarRenderSystem.prototype.drawRangeRings = function (colors) {
@@ -354,6 +416,64 @@
     ctx.lineTo(origin.x, this.canvas.height);
     ctx.stroke();
     ctx.restore();
+  };
+
+  RadarRenderSystem.prototype.drawAirportProcedures = function (
+    airportEntity,
+    entities,
+    colors
+  ) {
+    const procs = airportEntity?.traits?.procedures;
+    if (!procs) return;
+    const ctx = this.ctx;
+    const aptPos = this.worldToScreen(airportEntity.x, airportEntity.y);
+
+    const drawGroup = (mapObj, color, kind) => {
+      if (!mapObj || typeof mapObj !== "object") return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.5;
+      ctx.setLineDash([4, 4]);
+      ctx.font = "10px monospace";
+
+      for (const [procName, fixNames] of Object.entries(mapObj)) {
+        const wps = FlightStrip.SIM.resolveProcedureWaypoints(
+          entities,
+          kind,
+          procName
+        );
+        if (wps.length === 0) continue;
+
+        ctx.beginPath();
+        if (kind === "SID") {
+          ctx.moveTo(aptPos.x, aptPos.y);
+          for (const wp of wps) {
+            const pt = this.worldToScreen(wp.x, wp.y);
+            ctx.lineTo(pt.x, pt.y);
+          }
+        } else {
+          for (let i = 0; i < wps.length; i++) {
+            const pt = this.worldToScreen(wps[i].x, wps[i].y);
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+        }
+        ctx.stroke();
+
+        const labelPt = this.worldToScreen(wps[0].x, wps[0].y);
+        ctx.fillText(procName, labelPt.x + 6, labelPt.y - 6);
+      }
+      ctx.restore();
+    };
+
+    if (this.showSids) {
+      drawGroup(procs.sids, colors.routeDep, "SID");
+    }
+    if (this.showStars) {
+      drawGroup(procs.stars, colors.routeArr, "STAR");
+    }
   };
 
   RadarRenderSystem.prototype.drawAirport = function (entity, colors) {
@@ -551,14 +671,19 @@
     const isSelected = entity.id === this.selectedEntityId;
     const isEmergency =
       entity.traits?.squawk === "7700" || entity.traits?.emergency === true;
+    const isHanded = entity.traits?.handed !== false;
     const color = isEmergency
       ? isSelected
         ? colors.emergBright
         : colors.emergDim
+      : !isHanded
+      ? isSelected
+        ? colors.unhandedBright
+        : colors.unhandedDim
       : isSelected
       ? colors.selected
       : colors.aircraft;
-    const baseAlpha = isEmergency ? 1 : isSelected ? 1 : 0.45;
+    const baseAlpha = isEmergency ? 1 : isSelected ? 1 : 0.65;
 
     ctx.save();
     ctx.strokeStyle = color;

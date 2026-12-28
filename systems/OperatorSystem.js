@@ -179,16 +179,30 @@
     const resp = airportEntity
       ? FlightStrip.SIM.resolveResponsiblePosition(airportEntity, "delivery")
       : { position: "center" };
-    const aptCode = airportEntity?.traits?.icao || airportEntity?.id || "TEST";
+    const aptName = airportEntity?.traits?.name || airportEntity?.id || "Jersy";
+    const destName =
+      airportEntity &&
+      (String(fp.destinationIcao).toUpperCase() ===
+        String(airportEntity.traits?.icao || "").toUpperCase() ||
+        String(fp.destinationIcao).toUpperCase() ===
+          String(airportEntity.id || "").toUpperCase())
+        ? aptName
+        : fp.destinationIcao;
     const callsign = t.callsign || String(entity.id);
-    const spoken =
-      typeof FlightStrip.verbalizeCallsign === "function"
-        ? FlightStrip.verbalizeCallsign(callsign)
-        : callsign;
-    const standId = t.standId || t.plannedGate || "A1";
-    const cruiseFl = String(fp.plannedCruiseFl).padStart(3, "0");
-    const sidPart = fp.sid ? ` via ${fp.sid}` : "";
-    const message = `${aptCode} ${resp.position}, ${spoken}, parked at ${standId}, requesting IFR clearance to ${fp.destinationIcao}, flight level ${cruiseFl}${sidPart}`;
+    const standId = t.standId || t.plannedGate || "B14";
+
+    const dialogue = new FlightStrip.DialogueSystem();
+    const composed = dialogue.buildClearanceRequest({
+      aptName,
+      position: resp.position,
+      callsign,
+      standId,
+      destName,
+      sid: fp.sid || null,
+      cruiseFl: fp.plannedCruiseFl,
+    });
+
+    const message = `[${callsign}] ${composed}`;
 
     if (events) {
       events.emit("ifr_clearance_requested", {
@@ -201,6 +215,87 @@
     return true;
   };
 
+  OperatorSystem.prototype.dispatchFlight = function (
+    entity,
+    airportEntity,
+    weather,
+    events,
+    durationsOverride
+  ) {
+    if (!entity || !events) return null;
+    const t = entity.traits;
+    const opType = t.operatorType || OPERATOR_TYPE.AIRLINE;
+    const profile = this.getProfile(opType);
+
+    if (t.dispatchTriggered) return null;
+    t.dispatchTriggered = true;
+    t.phase = PHASE.READYING;
+
+    const durs =
+      durationsOverride ||
+      FlightStrip.SIM.computeEventDurations(entity, airportEntity, weather, 0, 0);
+
+    // 1. Dispatch event cascades into crew_briefing, services_booked, and pax_checkin
+    return events.dispatchEvent({
+      type: "dispatch_flight",
+      entityId: entity.id,
+      durationSec: 1,
+      payload: { operatorType: opType },
+      triggers: [
+        // Crew briefing: checks weather/NOTAMs, may request extra fuel
+        () => ({
+          type: "crew_briefing",
+          entityId: entity.id,
+          durationSec: durs.crewBriefingSec,
+          onComplete: () => {
+            t.weatherBriefed = true;
+            if (weather && weather.isPoorWeather()) {
+              t.extraFuelRequestedKg = 1200;
+              events.emitSignal("extra_fuel_requested", {
+                entityId: entity.id,
+                extraKg: 1200,
+              });
+            }
+          },
+        }),
+        // Services booked: fuels aircraft & catering (sensitive to extra_fuel_requested signal)
+        () => ({
+          type: "services_booked",
+          entityId: entity.id,
+          durationSec: Math.max(durs.fuellingSec, durs.cateringSec),
+          sensitiveSignals: ["extra_fuel_requested"],
+          onSignal: (sig, payload) => {
+            if (sig === "extra_fuel_requested" && payload?.entityId === entity.id) {
+              t.fuelKg = (t.fuelKg || 0) + (payload.extraKg || 0);
+            }
+          },
+          onComplete: () => {
+            t.fuelServiced = true;
+            t.cateringServiced = true;
+          },
+        }),
+        // Pax check-in (for scheduled/charter) -> emits ready_to_board -> boarding
+        () => ({
+          type: profile.scheduled ? "pax_checkin" : "ga_preflight",
+          entityId: entity.id,
+          durationSec: profile.scheduled ? 60 : 30,
+          emitsSignal: "ready_to_board",
+          triggers: [
+            () => ({
+              type: "boarding",
+              entityId: entity.id,
+              durationSec: profile.scheduled ? durs.boardingSec : 30,
+              onComplete: () => {
+                t.paxBoarded = true;
+                t.phase = PHASE.READY;
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+  };
+
   OperatorSystem.prototype.stepParkedTurnaround = function (
     entity,
     airportEntity,
@@ -210,7 +305,13 @@
     events
   ) {
     const t = entity.traits;
-    if (t.phase !== PHASE.PARKED) return;
+    if (
+      t.phase !== PHASE.PARKED &&
+      t.phase !== PHASE.READYING &&
+      t.phase !== PHASE.READY
+    ) {
+      return;
+    }
 
     const opType = t.operatorType || OPERATOR_TYPE.AIRLINE;
     const profile = this.getProfile(opType);

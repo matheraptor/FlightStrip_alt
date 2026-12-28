@@ -48,15 +48,49 @@
 
   const AIRCRAFT_PHASE = Object.freeze({
     PARKED: "parked",
-    TOWED: "towed",
-    TAXI: "taxi",
+    READYING: "readying",
+    READY: "ready",
+    PUSHBACK: "pushback",
+    TOWED: "pushback",
+    TAXI: "taxi-out",
+    TAXI_OUT: "taxi-out",
+    BEFORE_TAKEOFF: "before-takeoff",
     TAKE_OFF: "take-off",
+    INBOUND: "inbound",
     FLYING: "flying",
+    OUTBOUND: "outbound",
     LANDING: "landing",
+    TAXI_IN: "taxi-in",
+    SHUTDOWN: "shutdown",
   });
 
   const FlightStrip = (root.FlightStrip = root.FlightStrip || {});
   FlightStrip.AIRCRAFT_PHASE = AIRCRAFT_PHASE;
+
+  FlightStrip.MESSAGE_GRAVITY = Object.freeze({
+    GREEN: "green",   // Standard 5x5 / low impact
+    YELLOW: "yellow", // Poor transmission (<5x5) / medium impact
+    RED: "red",       // Distressed / high impact (emergency)
+  });
+
+  FlightStrip.MESSAGE_URGENCY = Object.freeze({
+    LOW: 1,
+    NORMAL: 2,
+    HIGH: 3,
+    MAX: 4,
+  });
+
+  FlightStrip.KEYBINDINGS = {
+    TIME_1X: "F1",
+    TIME_2X: "F2",
+    TIME_4X: "F3",
+  };
+
+  FlightStrip.setKeybinding = function (action, key) {
+    if (action in FlightStrip.KEYBINDINGS && typeof key === "string" && key.trim()) {
+      FlightStrip.KEYBINDINGS[action] = key.trim();
+    }
+  };
 
   FlightStrip.UTILS = {
     /**
